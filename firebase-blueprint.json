@@ -1,0 +1,436 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated officer or borrower profile keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "email": { "type": "string", "maxLength": 160 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "nip": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "jabatan": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "unitKerja": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "photoUrl": { "type": "string", "maxLength": 900000 },
+        "roleCode": { "type": "string", "enum": ["ADMIN_KANTOR", "PETUGAS_ARSIP", "USER_PEMINJAM"] },
+        "isActive": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "lastLoginAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "email", "fullName", "nip", "jabatan", "unitKerja", "roleCode", "isActive", "isDemo", "createdAt", "updatedAt"]
+    },
+    "StaffInvite": {
+      "title": "StaffInvite",
+      "description": "Pre-registered Google account invitation assigning initial role and employee metadata.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "username": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "nip": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "jabatan": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "unitKerja": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "photoUrl": { "type": "string", "maxLength": 900000 },
+        "roleCode": { "type": "string", "enum": ["ADMIN_KANTOR", "PETUGAS_ARSIP", "USER_PEMINJAM"] },
+        "isActive": { "type": "boolean" },
+        "createdById": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "username", "fullName", "nip", "jabatan", "unitKerja", "roleCode", "isActive", "createdById", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User-scoped notification item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "type": { "type": "string", "enum": ["INFO", "SUCCESS", "WARNING", "ERROR"] },
+        "relatedEntity": { "type": "string", "maxLength": 60 },
+        "relatedId": { "type": "string", "maxLength": 128 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "message", "type", "isRead", "createdAt"]
+    },
+    "OfficeSettings": {
+      "title": "OfficeSettings",
+      "description": "Office identity, loan duration policy, and backup policy.",
+      "type": "object",
+      "properties": {
+        "officeName": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "ministryName": { "type": "string", "minLength": 3, "maxLength": 250 },
+        "officeAddress": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "officePhone": { "type": "string", "maxLength": 50 },
+        "officeEmail": { "type": "string", "maxLength": 120 },
+        "headOfArchiveName": { "type": "string", "maxLength": 150 },
+        "headOfArchiveNip": { "type": "string", "maxLength": 50 },
+        "defaultLoanDays": { "type": "integer" },
+        "backupScheduleCron": { "type": "string", "minLength": 5, "maxLength": 50 },
+        "backupRetentionDays": { "type": "integer" },
+        "lastBackupAt": { "type": "string", "format": "date-time" },
+        "lastBackupStatus": { "type": "string", "maxLength": 40 },
+        "lastBackupMessage": { "type": "string", "maxLength": 300 },
+        "updatedById": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeName", "ministryName", "officeAddress", "defaultLoanDays", "backupScheduleCron", "backupRetentionDays", "updatedAt"]
+    },
+    "ArchiveCategory": {
+      "title": "ArchiveCategory",
+      "description": "System and custom archive categories.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 2, "maxLength": 20, "pattern": "^[A-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 300 },
+        "isSystem": { "type": "boolean" },
+        "customFieldsSchema": { "type": "array" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "isSystem", "customFieldsSchema", "isActive", "createdAt", "updatedAt"]
+    },
+    "Archive": {
+      "title": "Archive",
+      "description": "Land archive record (Buku Tanah, Surat Ukur, Warkah, or custom category).",
+      "type": "object",
+      "properties": {
+        "kodeArsip": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryCode": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "desa": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "kecamatan": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "namaPemegangHak": { "type": "string", "maxLength": 150 },
+        "jenisHak": { "type": "string", "maxLength": 60 },
+        "nomorHak": { "type": "string", "maxLength": 60 },
+        "nomorSuratUkur": { "type": "string", "maxLength": 60 },
+        "tahunSu": { "type": "integer" },
+        "nomorBerkas": { "type": "string", "maxLength": 60 },
+        "jenisKegiatan": { "type": "string", "maxLength": 120 },
+        "tahunKegiatan": { "type": "integer" },
+        "namaPemohon": { "type": "string", "maxLength": 150 },
+        "tahun": { "type": "integer" },
+        "lokasiPenyimpanan": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "rak": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "lemari": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "nomorBoks": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "status": { "type": "string", "enum": ["TERSEDIA", "DIPESAN", "DIPINJAM", "RUSAK", "HILANG", "NONAKTIF"] },
+        "keterangan": { "type": "string", "maxLength": 500 },
+        "customData": { "type": "object" },
+        "isDemo": { "type": "boolean" },
+        "createdById": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedById": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deletedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kodeArsip", "categoryId", "categoryCode", "desa", "kecamatan", "lokasiPenyimpanan", "rak", "lemari", "nomorBoks", "status", "isDemo", "createdById", "updatedById", "createdAt", "updatedAt"]
+    },
+    "ArchiveRelation": {
+      "title": "ArchiveRelation",
+      "description": "Explicit relational link between Buku Tanah and Surat Ukur archives.",
+      "type": "object",
+      "properties": {
+        "bukuTanahId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "suratUkurId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "relationType": { "type": "string", "enum": ["BT_SU"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdById": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bukuTanahId", "suratUkurId", "relationType", "createdById", "createdAt", "updatedAt"]
+    },
+    "DocumentSequence": {
+      "title": "DocumentSequence",
+      "description": "Atomic sequence counter for request numbers, Berita Acara numbers, and archive codes.",
+      "type": "object",
+      "properties": {
+        "seqKey": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "lastNumber": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seqKey", "lastNumber", "updatedAt"]
+    },
+    "LoanRequest": {
+      "title": "LoanRequest",
+      "description": "Archive loan request header and lifecycle status.",
+      "type": "object",
+      "properties": {
+        "requestNumber": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "borrowerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "borrowerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "borrowerNip": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "borrowerJabatan": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "borrowerUnitKerja": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "requestDate": { "type": "string", "format": "date-time" },
+        "plannedReturnDate": { "type": "string", "format": "date-time" },
+        "purpose": { "type": "string", "minLength": 3, "maxLength": 500 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["DRAFT", "MENUNGGU_PERSETUJUAN", "DISETUJUI", "DITOLAK", "SIAP_DIAMBIL", "SEDANG_DIPINJAM", "MENUNGGU_PENGEMBALIAN", "SELESAI", "DIBATALKAN"] },
+        "approvedById": { "type": "string", "maxLength": 128 },
+        "approvedAt": { "type": "string", "format": "date-time" },
+        "rejectedById": { "type": "string", "maxLength": 128 },
+        "rejectedAt": { "type": "string", "format": "date-time" },
+        "rejectionReason": { "type": "string", "maxLength": 500 },
+        "handedOverById": { "type": "string", "maxLength": 128 },
+        "handedOverAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestNumber", "borrowerId", "borrowerName", "borrowerNip", "borrowerJabatan", "borrowerUnitKerja", "requestDate", "plannedReturnDate", "purpose", "status", "isDemo", "createdAt", "updatedAt"]
+    },
+    "LoanItem": {
+      "title": "LoanItem",
+      "description": "Individual archive item inside a loan request with snapshot fields.",
+      "type": "object",
+      "properties": {
+        "loanRequestId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "borrowerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "archiveId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "linkedPairArchiveId": { "type": "string", "maxLength": 128 },
+        "itemStatus": { "type": "string", "enum": ["DIMINTA", "DISETUJUI", "SIAP_DIAMBIL", "DIPINJAM", "MENUNGGU_PENGEMBALIAN", "DIKEMBALIKAN", "DITOLAK", "DIBATALKAN"] },
+        "snapshotKodeArsip": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "snapshotCategoryCode": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "snapshotCategoryName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "snapshotDesa": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "snapshotKecamatan": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "snapshotPemegangHak": { "type": "string", "maxLength": 150 },
+        "snapshotNomorHak": { "type": "string", "maxLength": 60 },
+        "snapshotNomorSu": { "type": "string", "maxLength": 60 },
+        "snapshotKeterangan": { "type": "string", "maxLength": 500 },
+        "returnedAt": { "type": "string", "format": "date-time" },
+        "returnCondition": { "type": "string", "maxLength": 40 },
+        "returnNotes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["loanRequestId", "borrowerId", "archiveId", "itemStatus", "snapshotKodeArsip", "snapshotCategoryCode", "snapshotCategoryName", "snapshotDesa", "snapshotKecamatan", "createdAt", "updatedAt"]
+    },
+    "LoanTransaction": {
+      "title": "LoanTransaction",
+      "description": "Immutable lifecycle event log for a loan request.",
+      "type": "object",
+      "properties": {
+        "loanRequestId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "borrowerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorRole": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["loanRequestId", "borrowerId", "action", "actorId", "actorName", "actorRole", "createdAt"]
+    },
+    "ReturnTransaction": {
+      "title": "ReturnTransaction",
+      "description": "Return submission and officer inspection transaction.",
+      "type": "object",
+      "properties": {
+        "returnNumber": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "loanRequestId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "borrowerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestedById": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receivedById": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["MENUNGGU_PEMERIKSAAN", "SELESAI"] },
+        "returnDate": { "type": "string", "format": "date-time" },
+        "confirmedAt": { "type": "string", "format": "date-time" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["returnNumber", "loanRequestId", "borrowerId", "requestedById", "status", "returnDate", "createdAt", "updatedAt"]
+    },
+    "ReturnItem": {
+      "title": "ReturnItem",
+      "description": "Individual archive return inspection entry.",
+      "type": "object",
+      "properties": {
+        "returnTransactionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "loanRequestId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "borrowerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "loanItemId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "archiveId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "condition": { "type": "string", "enum": ["BAIK", "BAIK_DENGAN_CATATAN", "RUSAK", "TIDAK_LENGKAP"] },
+        "completeness": { "type": "string", "enum": ["LENGKAP", "TIDAK_LENGKAP"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "inspectedById": { "type": "string", "maxLength": 128 },
+        "inspectedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["returnTransactionId", "loanRequestId", "borrowerId", "loanItemId", "archiveId", "condition", "completeness", "createdAt", "updatedAt"]
+    },
+    "LoanDocument": {
+      "title": "LoanDocument",
+      "description": "Issued Berita Acara document snapshot with revision tracking.",
+      "type": "object",
+      "properties": {
+        "loanRequestId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "borrowerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "documentNumber": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "documentType": { "type": "string", "enum": ["PEMINJAMAN", "PENGEMBALIAN"] },
+        "returnNumber": { "type": "string", "maxLength": 80 },
+        "revisionNumber": { "type": "integer" },
+        "revisionReason": { "type": "string", "maxLength": 500 },
+        "verificationToken": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "snapshotPayload": { "type": "object" },
+        "issuedById": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "issuedAt": { "type": "string", "format": "date-time" },
+        "isLatest": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["loanRequestId", "borrowerId", "documentNumber", "documentType", "revisionNumber", "verificationToken", "snapshotPayload", "issuedById", "issuedAt", "isLatest", "createdAt", "updatedAt"]
+    },
+    "DocumentVerification": {
+      "title": "DocumentVerification",
+      "description": "Public QR verification summary keyed by verificationToken without contact PII.",
+      "type": "object",
+      "properties": {
+        "documentNumber": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "documentType": { "type": "string", "enum": ["PEMINJAMAN", "PENGEMBALIAN"] },
+        "revisionNumber": { "type": "integer" },
+        "issuedAt": { "type": "string", "format": "date-time" },
+        "isLatest": { "type": "boolean" },
+        "officeName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "requestNumber": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "borrowerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "borrowerUnitKerja": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "itemCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["documentNumber", "documentType", "revisionNumber", "issuedAt", "isLatest", "officeName", "requestNumber", "borrowerName", "borrowerUnitKerja", "itemCount", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security and operational audit trail.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "userRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "entityType": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "beforeData": { "type": "object" },
+        "afterData": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "action", "entityType", "description", "createdAt"]
+    },
+    "AuthDirectoryEntry": {
+      "title": "AuthDirectoryEntry",
+      "description": "Single-key lookup mapping username or NIP to sign-in email for password authentication.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "lookupType": { "type": "string", "enum": ["USERNAME", "NIP"] },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "lookupType", "isActive", "createdAt", "updatedAt"]
+    },
+    "OfficerDirectoryEntry": {
+      "title": "OfficerDirectoryEntry",
+      "description": "Non-PII directory of active archive officers used for routing loan and return notifications without listing user PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roleCode": { "type": "string", "enum": ["ADMIN_KANTOR", "PETUGAS_ARSIP"] },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "roleCode", "isActive", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Authenticated user profiles with role and employment attributes."
+    },
+    "/auth_directory/{lookupKey}": {
+      "schema": { "$ref": "#/entities/AuthDirectoryEntry" },
+      "description": "Single-document username/NIP lookup entries for password login."
+    },
+    "/officer_directory/{officerId}": {
+      "schema": { "$ref": "#/entities/OfficerDirectoryEntry" },
+      "description": "Non-PII active officer UIDs for borrower notification routing."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Real-time notifications scoped to individual users."
+    },
+    "/staff_invites/{inviteKey}": {
+      "schema": { "$ref": "#/entities/StaffInvite" },
+      "description": "Admin-managed staff invitations keyed by normalized Google email."
+    },
+    "/office_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/OfficeSettings" },
+      "description": "Office branding, loan defaults, and backup status metadata."
+    },
+    "/archive_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ArchiveCategory" },
+      "description": "Archive categories including BT, SU, WARKAH, and custom schemas."
+    },
+    "/archives/{archiveId}": {
+      "schema": { "$ref": "#/entities/Archive" },
+      "description": "Archive catalog records and availability statuses."
+    },
+    "/archive_relations/{relationId}": {
+      "schema": { "$ref": "#/entities/ArchiveRelation" },
+      "description": "Foreign-key links between Buku Tanah and Surat Ukur archives."
+    },
+    "/document_sequences/{seqKey}": {
+      "schema": { "$ref": "#/entities/DocumentSequence" },
+      "description": "Transactional sequence counters for document and archive numbering."
+    },
+    "/loan_requests/{loanId}": {
+      "schema": { "$ref": "#/entities/LoanRequest" },
+      "description": "Archive loan requests and approval/handover lifecycle."
+    },
+    "/loan_items/{itemId}": {
+      "schema": { "$ref": "#/entities/LoanItem" },
+      "description": "Archive items requested under each loan request."
+    },
+    "/loan_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/LoanTransaction" },
+      "description": "Timeline events for loan requests."
+    },
+    "/return_transactions/{retId}": {
+      "schema": { "$ref": "#/entities/ReturnTransaction" },
+      "description": "Archive return requests and officer inspection transactions."
+    },
+    "/return_items/{retItemId}": {
+      "schema": { "$ref": "#/entities/ReturnItem" },
+      "description": "Per-item condition and completeness inspection records."
+    },
+    "/loan_documents/{docId}": {
+      "schema": { "$ref": "#/entities/LoanDocument" },
+      "description": "Berita Acara snapshots and revision history."
+    },
+    "/document_verifications/{verificationToken}": {
+      "schema": { "$ref": "#/entities/DocumentVerification" },
+      "description": "QR verification lookup documents keyed by verificationToken."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only operational audit logs."
+    }
+  }
+}

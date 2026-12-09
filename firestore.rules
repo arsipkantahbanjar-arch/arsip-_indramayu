@@ -1,0 +1,930 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'arsipkantahbanjar@gmail.com';
+    }
+
+    function userDocExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDocData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return isSignedIn() && userDocExists() && userDocData().isActive == true;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isSignedIn() &&
+        userDocExists() &&
+        userDocData().isActive == true &&
+        userDocData().roleCode == 'ADMIN_KANTOR'
+      );
+    }
+
+    function isOfficer() {
+      return isBootstrappedAdmin() || (
+        isSignedIn() &&
+        userDocExists() &&
+        userDocData().isActive == true &&
+        (userDocData().roleCode == 'ADMIN_KANTOR' || userDocData().roleCode == 'PETUGAS_ARSIP')
+      );
+    }
+
+    function safeEmailKey(email) {
+      return email.lower().replace('[^a-z0-9_-]', '_');
+    }
+
+    function hasActiveInviteRole(expectedRole) {
+      return isVerifiedUser() &&
+        request.auth.token.email is string &&
+        exists(/databases/$(database)/documents/staff_invites/$(safeEmailKey(request.auth.token.email))) &&
+        get(/databases/$(database)/documents/staff_invites/$(safeEmailKey(request.auth.token.email))).data.isActive == true &&
+        get(/databases/$(database)/documents/staff_invites/$(safeEmailKey(request.auth.token.email))).data.roleCode == expectedRole;
+    }
+
+    function isOptStr(val, maxLen) {
+      return val == null || (val is string && val.size() <= maxLen);
+    }
+
+    function isOptInt(val) {
+      return val == null || val is int;
+    }
+
+    function isOptTimestamp(val) {
+      return val == null || val is timestamp;
+    }
+
+    function isOptMap(val) {
+      return val == null || (val is map && val.keys().size() <= 40);
+    }
+
+    function isValidRoleCode(role) {
+      return role in ['ADMIN_KANTOR', 'PETUGAS_ARSIP', 'USER_PEMINJAM'];
+    }
+
+    // 3. Validation Blueprints
+    function isValidUser(data) {
+      return data.keys().hasAll([
+        'uid', 'username', 'email', 'fullName', 'nip', 'jabatan', 'unitKerja',
+        'roleCode', 'isActive', 'isDemo', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'username', 'email', 'fullName', 'nip', 'jabatan', 'unitKerja',
+        'phone', 'photoUrl', 'roleCode', 'isActive', 'isDemo', 'lastLoginAt',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.username is string && data.username.size() >= 2 && data.username.size() <= 80 &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+      data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+      data.nip is string && data.nip.size() >= 1 && data.nip.size() <= 40 &&
+      data.jabatan is string && data.jabatan.size() >= 2 && data.jabatan.size() <= 100 &&
+      data.unitKerja is string && data.unitKerja.size() >= 2 && data.unitKerja.size() <= 120 &&
+      (!('phone' in data) || isOptStr(data.phone, 30)) &&
+      (!('photoUrl' in data) || isOptStr(data.photoUrl, 900000)) &&
+      isValidRoleCode(data.roleCode) &&
+      data.isActive is bool &&
+      data.isDemo is bool &&
+      (!('lastLoginAt' in data) || isOptTimestamp(data.lastLoginAt)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidStaffInvite(data) {
+      return data.keys().hasAll([
+        'email', 'username', 'fullName', 'nip', 'jabatan', 'unitKerja',
+        'roleCode', 'isActive', 'createdById', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'email', 'username', 'fullName', 'nip', 'jabatan', 'unitKerja',
+        'phone', 'photoUrl', 'roleCode', 'isActive', 'createdById', 'createdAt', 'updatedAt'
+      ]) &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+      data.username is string && data.username.size() >= 2 && data.username.size() <= 80 &&
+      data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+      data.nip is string && data.nip.size() >= 1 && data.nip.size() <= 40 &&
+      data.jabatan is string && data.jabatan.size() >= 2 && data.jabatan.size() <= 100 &&
+      data.unitKerja is string && data.unitKerja.size() >= 2 && data.unitKerja.size() <= 120 &&
+      (!('phone' in data) || isOptStr(data.phone, 30)) &&
+      (!('photoUrl' in data) || isOptStr(data.photoUrl, 900000)) &&
+      isValidRoleCode(data.roleCode) &&
+      data.isActive is bool &&
+      isValidId(data.createdById) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data, userId) {
+      return data.keys().hasAll(['userId', 'title', 'message', 'type', 'isRead', 'createdAt']) &&
+      data.keys().hasOnly(['userId', 'title', 'message', 'type', 'relatedEntity', 'relatedId', 'isRead', 'createdAt']) &&
+      data.userId == userId &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+      data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+      data.type in ['INFO', 'SUCCESS', 'WARNING', 'ERROR'] &&
+      (!('relatedEntity' in data) || isOptStr(data.relatedEntity, 60)) &&
+      (!('relatedId' in data) || isOptStr(data.relatedId, 128)) &&
+      data.isRead is bool &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidOfficeSettings(data) {
+      return data.keys().hasAll([
+        'officeName', 'ministryName', 'officeAddress', 'defaultLoanDays',
+        'backupScheduleCron', 'backupRetentionDays', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'officeName', 'ministryName', 'officeAddress', 'officePhone', 'officeEmail',
+        'headOfArchiveName', 'headOfArchiveNip', 'defaultLoanDays', 'backupScheduleCron',
+        'backupRetentionDays', 'lastBackupAt', 'lastBackupStatus', 'lastBackupMessage',
+        'updatedById', 'updatedAt'
+      ]) &&
+      data.officeName is string && data.officeName.size() >= 3 && data.officeName.size() <= 200 &&
+      data.ministryName is string && data.ministryName.size() >= 3 && data.ministryName.size() <= 250 &&
+      data.officeAddress is string && data.officeAddress.size() >= 3 && data.officeAddress.size() <= 300 &&
+      (!('officePhone' in data) || isOptStr(data.officePhone, 50)) &&
+      (!('officeEmail' in data) || isOptStr(data.officeEmail, 120)) &&
+      (!('headOfArchiveName' in data) || isOptStr(data.headOfArchiveName, 150)) &&
+      (!('headOfArchiveNip' in data) || isOptStr(data.headOfArchiveNip, 50)) &&
+      data.defaultLoanDays is int && data.defaultLoanDays >= 1 && data.defaultLoanDays <= 90 &&
+      data.backupScheduleCron is string && data.backupScheduleCron.size() >= 5 && data.backupScheduleCron.size() <= 50 &&
+      data.backupRetentionDays is int && data.backupRetentionDays >= 1 && data.backupRetentionDays <= 365 &&
+      (!('lastBackupAt' in data) || isOptTimestamp(data.lastBackupAt)) &&
+      (!('lastBackupStatus' in data) || isOptStr(data.lastBackupStatus, 40)) &&
+      (!('lastBackupMessage' in data) || isOptStr(data.lastBackupMessage, 300)) &&
+      (!('updatedById' in data) || isOptStr(data.updatedById, 128)) &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['code', 'name', 'isSystem', 'customFieldsSchema', 'isActive', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly(['code', 'name', 'description', 'isSystem', 'customFieldsSchema', 'isActive', 'createdAt', 'updatedAt']) &&
+      data.code is string && data.code.size() >= 2 && data.code.size() <= 20 && data.code.matches('^[A-Z0-9_-]+$') &&
+      data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+      (!('description' in data) || isOptStr(data.description, 300)) &&
+      data.isSystem is bool &&
+      data.customFieldsSchema is list && data.customFieldsSchema.size() <= 20 &&
+      (data.customFieldsSchema.size() == 0 || data.customFieldsSchema[0] is map) &&
+      data.isActive is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidArchive(data) {
+      return data.keys().hasAll([
+        'kodeArsip', 'categoryId', 'categoryCode', 'desa', 'kecamatan',
+        'lokasiPenyimpanan', 'rak', 'lemari', 'nomorBoks', 'status',
+        'isDemo', 'createdById', 'updatedById', 'deletedAt', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'kodeArsip', 'categoryId', 'categoryCode', 'desa', 'kecamatan',
+        'namaPemegangHak', 'jenisHak', 'nomorHak', 'nomorSuratUkur', 'tahunSu',
+        'nomorBerkas', 'jenisKegiatan', 'tahunKegiatan', 'namaPemohon', 'tahun',
+        'lokasiPenyimpanan', 'rak', 'lemari', 'nomorBoks', 'status', 'keterangan',
+        'customData', 'isDemo', 'createdById', 'updatedById', 'deletedAt', 'createdAt', 'updatedAt'
+      ]) &&
+      data.kodeArsip is string && data.kodeArsip.size() >= 1 && data.kodeArsip.size() <= 80 &&
+      isValidId(data.categoryId) &&
+      data.categoryCode is string && data.categoryCode.size() >= 1 && data.categoryCode.size() <= 30 &&
+      data.desa is string && data.desa.size() >= 1 && data.desa.size() <= 100 &&
+      data.kecamatan is string && data.kecamatan.size() >= 1 && data.kecamatan.size() <= 100 &&
+      (!('namaPemegangHak' in data) || isOptStr(data.namaPemegangHak, 150)) &&
+      (!('jenisHak' in data) || isOptStr(data.jenisHak, 60)) &&
+      (!('nomorHak' in data) || isOptStr(data.nomorHak, 60)) &&
+      (!('nomorSuratUkur' in data) || isOptStr(data.nomorSuratUkur, 60)) &&
+      (!('tahunSu' in data) || isOptInt(data.tahunSu)) &&
+      (!('nomorBerkas' in data) || isOptStr(data.nomorBerkas, 60)) &&
+      (!('jenisKegiatan' in data) || isOptStr(data.jenisKegiatan, 120)) &&
+      (!('tahunKegiatan' in data) || isOptInt(data.tahunKegiatan)) &&
+      (!('namaPemohon' in data) || isOptStr(data.namaPemohon, 150)) &&
+      (!('tahun' in data) || isOptInt(data.tahun)) &&
+      data.lokasiPenyimpanan is string && data.lokasiPenyimpanan.size() >= 1 && data.lokasiPenyimpanan.size() <= 150 &&
+      data.rak is string && data.rak.size() >= 1 && data.rak.size() <= 50 &&
+      data.lemari is string && data.lemari.size() >= 1 && data.lemari.size() <= 50 &&
+      data.nomorBoks is string && data.nomorBoks.size() >= 1 && data.nomorBoks.size() <= 50 &&
+      data.status in ['TERSEDIA', 'DIPESAN', 'DIPINJAM', 'RUSAK', 'HILANG', 'NONAKTIF'] &&
+      (!('keterangan' in data) || isOptStr(data.keterangan, 500)) &&
+      (!('customData' in data) || isOptMap(data.customData)) &&
+      data.isDemo is bool &&
+      isValidId(data.createdById) &&
+      isValidId(data.updatedById) &&
+      isOptTimestamp(data.deletedAt) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidArchiveRelation(data) {
+      return data.keys().hasAll(['bukuTanahId', 'suratUkurId', 'relationType', 'createdById', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly(['bukuTanahId', 'suratUkurId', 'relationType', 'notes', 'createdById', 'createdAt', 'updatedAt']) &&
+      isValidId(data.bukuTanahId) &&
+      isValidId(data.suratUkurId) &&
+      data.relationType == 'BT_SU' &&
+      (!('notes' in data) || isOptStr(data.notes, 300)) &&
+      isValidId(data.createdById) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidSequence(data) {
+      return data.keys().hasAll(['seqKey', 'lastNumber', 'updatedAt']) &&
+      data.keys().hasOnly(['seqKey', 'lastNumber', 'updatedAt']) &&
+      data.seqKey is string && data.seqKey.size() >= 1 && data.seqKey.size() <= 80 &&
+      data.lastNumber is int && data.lastNumber >= 1 &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidLoanRequest(data) {
+      return data.keys().hasAll([
+        'requestNumber', 'borrowerId', 'borrowerName', 'borrowerNip', 'borrowerJabatan',
+        'borrowerUnitKerja', 'requestDate', 'plannedReturnDate', 'purpose', 'status',
+        'isDemo', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'requestNumber', 'borrowerId', 'borrowerName', 'borrowerNip', 'borrowerJabatan',
+        'borrowerUnitKerja', 'requestDate', 'plannedReturnDate', 'purpose', 'notes', 'status',
+        'approvedById', 'approvedAt', 'rejectedById', 'rejectedAt', 'rejectionReason',
+        'handedOverById', 'handedOverAt', 'completedAt', 'isDemo', 'createdAt', 'updatedAt'
+      ]) &&
+      data.requestNumber is string && data.requestNumber.size() >= 1 && data.requestNumber.size() <= 80 &&
+      isValidId(data.borrowerId) &&
+      data.borrowerName is string && data.borrowerName.size() >= 1 && data.borrowerName.size() <= 120 &&
+      data.borrowerNip is string && data.borrowerNip.size() >= 1 && data.borrowerNip.size() <= 40 &&
+      data.borrowerJabatan is string && data.borrowerJabatan.size() >= 1 && data.borrowerJabatan.size() <= 100 &&
+      data.borrowerUnitKerja is string && data.borrowerUnitKerja.size() >= 1 && data.borrowerUnitKerja.size() <= 120 &&
+      data.requestDate is timestamp &&
+      data.plannedReturnDate is timestamp &&
+      data.purpose is string && data.purpose.size() >= 3 && data.purpose.size() <= 500 &&
+      (!('notes' in data) || isOptStr(data.notes, 500)) &&
+      data.status in [
+        'DRAFT', 'MENUNGGU_PERSETUJUAN', 'DISETUJUI', 'DITOLAK', 'SIAP_DIAMBIL',
+        'SEDANG_DIPINJAM', 'MENUNGGU_PENGEMBALIAN', 'SELESAI', 'DIBATALKAN'
+      ] &&
+      (!('approvedById' in data) || isOptStr(data.approvedById, 128)) &&
+      (!('approvedAt' in data) || isOptTimestamp(data.approvedAt)) &&
+      (!('rejectedById' in data) || isOptStr(data.rejectedById, 128)) &&
+      (!('rejectedAt' in data) || isOptTimestamp(data.rejectedAt)) &&
+      (!('rejectionReason' in data) || isOptStr(data.rejectionReason, 500)) &&
+      (!('handedOverById' in data) || isOptStr(data.handedOverById, 128)) &&
+      (!('handedOverAt' in data) || isOptTimestamp(data.handedOverAt)) &&
+      (!('completedAt' in data) || isOptTimestamp(data.completedAt)) &&
+      data.isDemo is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidLoanItem(data) {
+      return data.keys().hasAll([
+        'loanRequestId', 'borrowerId', 'archiveId', 'itemStatus',
+        'snapshotKodeArsip', 'snapshotCategoryCode', 'snapshotCategoryName',
+        'snapshotDesa', 'snapshotKecamatan', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'loanRequestId', 'borrowerId', 'archiveId', 'linkedPairArchiveId', 'itemStatus',
+        'snapshotKodeArsip', 'snapshotCategoryCode', 'snapshotCategoryName',
+        'snapshotDesa', 'snapshotKecamatan', 'snapshotPemegangHak', 'snapshotNomorHak',
+        'snapshotNomorSu', 'snapshotKeterangan', 'returnedAt', 'returnCondition',
+        'returnNotes', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.loanRequestId) &&
+      isValidId(data.borrowerId) &&
+      isValidId(data.archiveId) &&
+      (!('linkedPairArchiveId' in data) || isOptStr(data.linkedPairArchiveId, 128)) &&
+      data.itemStatus in [
+        'DIMINTA', 'DISETUJUI', 'SIAP_DIAMBIL', 'DIPINJAM',
+        'MENUNGGU_PENGEMBALIAN', 'DIKEMBALIKAN', 'DITOLAK', 'DIBATALKAN'
+      ] &&
+      data.snapshotKodeArsip is string && data.snapshotKodeArsip.size() >= 1 && data.snapshotKodeArsip.size() <= 80 &&
+      data.snapshotCategoryCode is string && data.snapshotCategoryCode.size() >= 1 && data.snapshotCategoryCode.size() <= 30 &&
+      data.snapshotCategoryName is string && data.snapshotCategoryName.size() >= 1 && data.snapshotCategoryName.size() <= 100 &&
+      data.snapshotDesa is string && data.snapshotDesa.size() >= 1 && data.snapshotDesa.size() <= 100 &&
+      data.snapshotKecamatan is string && data.snapshotKecamatan.size() >= 1 && data.snapshotKecamatan.size() <= 100 &&
+      (!('snapshotPemegangHak' in data) || isOptStr(data.snapshotPemegangHak, 150)) &&
+      (!('snapshotNomorHak' in data) || isOptStr(data.snapshotNomorHak, 60)) &&
+      (!('snapshotNomorSu' in data) || isOptStr(data.snapshotNomorSu, 60)) &&
+      (!('snapshotKeterangan' in data) || isOptStr(data.snapshotKeterangan, 500)) &&
+      (!('returnedAt' in data) || isOptTimestamp(data.returnedAt)) &&
+      (!('returnCondition' in data) || isOptStr(data.returnCondition, 40)) &&
+      (!('returnNotes' in data) || isOptStr(data.returnNotes, 500)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidLoanTransaction(data) {
+      return data.keys().hasAll([
+        'loanRequestId', 'borrowerId', 'action', 'actorId', 'actorName', 'actorRole', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'loanRequestId', 'borrowerId', 'action', 'actorId', 'actorName', 'actorRole', 'notes', 'createdAt'
+      ]) &&
+      isValidId(data.loanRequestId) &&
+      isValidId(data.borrowerId) &&
+      data.action is string && data.action.size() >= 1 && data.action.size() <= 60 &&
+      isValidId(data.actorId) &&
+      data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+      data.actorRole is string && data.actorRole.size() >= 1 && data.actorRole.size() <= 40 &&
+      (!('notes' in data) || isOptStr(data.notes, 500)) &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidReturnTransaction(data) {
+      return data.keys().hasAll([
+        'returnNumber', 'loanRequestId', 'borrowerId', 'requestedById',
+        'status', 'returnDate', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'returnNumber', 'loanRequestId', 'borrowerId', 'requestedById', 'receivedById',
+        'status', 'returnDate', 'confirmedAt', 'notes', 'createdAt', 'updatedAt'
+      ]) &&
+      data.returnNumber is string && data.returnNumber.size() >= 1 && data.returnNumber.size() <= 80 &&
+      isValidId(data.loanRequestId) &&
+      isValidId(data.borrowerId) &&
+      isValidId(data.requestedById) &&
+      (!('receivedById' in data) || isOptStr(data.receivedById, 128)) &&
+      data.status in ['MENUNGGU_PEMERIKSAAN', 'SELESAI'] &&
+      data.returnDate is timestamp &&
+      (!('confirmedAt' in data) || isOptTimestamp(data.confirmedAt)) &&
+      (!('notes' in data) || isOptStr(data.notes, 500)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidReturnItem(data) {
+      return data.keys().hasAll([
+        'returnTransactionId', 'loanRequestId', 'borrowerId', 'loanItemId', 'archiveId',
+        'condition', 'completeness', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'returnTransactionId', 'loanRequestId', 'borrowerId', 'loanItemId', 'archiveId',
+        'condition', 'completeness', 'notes', 'inspectedById', 'inspectedAt', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.returnTransactionId) &&
+      isValidId(data.loanRequestId) &&
+      isValidId(data.borrowerId) &&
+      isValidId(data.loanItemId) &&
+      isValidId(data.archiveId) &&
+      data.condition in ['BAIK', 'BAIK_DENGAN_CATATAN', 'RUSAK', 'TIDAK_LENGKAP'] &&
+      data.completeness in ['LENGKAP', 'TIDAK_LENGKAP'] &&
+      (!('notes' in data) || isOptStr(data.notes, 500)) &&
+      (!('inspectedById' in data) || isOptStr(data.inspectedById, 128)) &&
+      (!('inspectedAt' in data) || isOptTimestamp(data.inspectedAt)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidLoanDocument(data) {
+      return data.keys().hasAll([
+        'loanRequestId', 'borrowerId', 'documentNumber', 'documentType',
+        'revisionNumber', 'verificationToken', 'snapshotPayload', 'issuedById',
+        'issuedAt', 'isLatest', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'loanRequestId', 'borrowerId', 'documentNumber', 'documentType', 'returnNumber',
+        'revisionNumber', 'revisionReason', 'verificationToken', 'snapshotPayload',
+        'issuedById', 'issuedAt', 'isLatest', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.loanRequestId) &&
+      isValidId(data.borrowerId) &&
+      data.documentNumber is string && data.documentNumber.size() >= 1 && data.documentNumber.size() <= 80 &&
+      data.documentType in ['PEMINJAMAN', 'PENGEMBALIAN'] &&
+      (!('returnNumber' in data) || isOptStr(data.returnNumber, 80)) &&
+      data.revisionNumber is int && data.revisionNumber >= 1 &&
+      (!('revisionReason' in data) || isOptStr(data.revisionReason, 500)) &&
+      isValidId(data.verificationToken) &&
+      data.snapshotPayload is map && data.snapshotPayload.keys().size() <= 30 &&
+      isValidId(data.issuedById) &&
+      data.issuedAt is timestamp &&
+      data.isLatest is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidDocumentVerification(data) {
+      return data.keys().hasAll([
+        'documentNumber', 'documentType', 'revisionNumber', 'issuedAt', 'isLatest',
+        'officeName', 'requestNumber', 'borrowerName', 'borrowerUnitKerja', 'itemCount', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'documentNumber', 'documentType', 'revisionNumber', 'issuedAt', 'isLatest',
+        'officeName', 'requestNumber', 'borrowerName', 'borrowerUnitKerja', 'itemCount', 'createdAt'
+      ]) &&
+      data.documentNumber is string && data.documentNumber.size() >= 1 && data.documentNumber.size() <= 80 &&
+      data.documentType in ['PEMINJAMAN', 'PENGEMBALIAN'] &&
+      data.revisionNumber is int && data.revisionNumber >= 1 &&
+      data.issuedAt is timestamp &&
+      data.isLatest is bool &&
+      data.officeName is string && data.officeName.size() >= 1 && data.officeName.size() <= 200 &&
+      data.requestNumber is string && data.requestNumber.size() >= 1 && data.requestNumber.size() <= 80 &&
+      data.borrowerName is string && data.borrowerName.size() >= 1 && data.borrowerName.size() <= 120 &&
+      data.borrowerUnitKerja is string && data.borrowerUnitKerja.size() >= 1 && data.borrowerUnitKerja.size() <= 120 &&
+      data.itemCount is int && data.itemCount >= 1 &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['userId', 'userName', 'action', 'entityType', 'description', 'createdAt']) &&
+      data.keys().hasOnly(['userId', 'userName', 'userRole', 'action', 'entityType', 'entityId', 'description', 'beforeData', 'afterData', 'createdAt']) &&
+      isValidId(data.userId) &&
+      data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120 &&
+      (!('userRole' in data) || isOptStr(data.userRole, 40)) &&
+      data.action is string && data.action.size() >= 1 && data.action.size() <= 60 &&
+      data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 60 &&
+      (!('entityId' in data) || isOptStr(data.entityId, 128)) &&
+      data.description is string && data.description.size() >= 1 && data.description.size() <= 500 &&
+      (!('beforeData' in data) || isOptMap(data.beforeData)) &&
+      (!('afterData' in data) || isOptMap(data.afterData)) &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidAuthDirectory(data) {
+      return data.keys().hasAll([
+        'uid', 'email', 'lookupType', 'isActive', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'email', 'lookupType', 'isActive', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+      data.lookupType in ['USERNAME', 'NIP'] &&
+      data.isActive is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidOfficerDirectory(data) {
+      return data.keys().hasAll(['uid', 'roleCode', 'isActive', 'updatedAt']) &&
+      data.keys().hasOnly(['uid', 'roleCode', 'isActive', 'updatedAt']) &&
+      isValidId(data.uid) &&
+      data.roleCode in ['ADMIN_KANTOR', 'PETUGAS_ARSIP'] &&
+      data.isActive is bool &&
+      data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+
+    match /auth_directory/{lookupKey} {
+      allow get: if isValidId(lookupKey);
+      allow list: if false;
+      allow create: if isSignedIn() &&
+        isValidId(lookupKey) &&
+        isValidAuthDirectory(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (incoming().uid == request.auth.uid && incoming().isActive == true)
+        );
+      allow update: if isSignedIn() &&
+        isValidId(lookupKey) &&
+        isValidAuthDirectory(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().lookupType == existing().lookupType &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (existing().uid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']))
+        );
+      allow delete: if isValidId(lookupKey) && isAdmin();
+    }
+
+    match /officer_directory/{officerId} {
+      allow get: if isValidId(officerId) && (isOfficer() || (isActiveUser() && existing().isActive == true));
+      allow list: if isOfficer() || (isActiveUser() && resource.data.isActive == true);
+      allow create: if isOfficer() &&
+        isValidId(officerId) &&
+        isValidOfficerDirectory(incoming()) &&
+        incoming().uid == officerId &&
+        incoming().updatedAt == request.time;
+      allow update: if isOfficer() &&
+        isValidId(officerId) &&
+        isValidOfficerDirectory(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(officerId) && isOfficer();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isOfficer());
+      allow list: if isOfficer();
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUser(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          (isBootstrappedAdmin() && request.auth.uid == userId && incoming().roleCode == 'ADMIN_KANTOR' && incoming().isActive == true && incoming().isDemo == false) ||
+          (isVerifiedUser() && request.auth.uid == userId && incoming().isActive == true && incoming().isDemo == false && (
+            incoming().roleCode == 'USER_PEMINJAM' ||
+            hasActiveInviteRole(incoming().roleCode)
+          )) ||
+          (request.auth.uid == userId &&
+            incoming().roleCode == 'USER_PEMINJAM' &&
+            incoming().isActive == true &&
+            incoming().isDemo == false &&
+            incoming().email != 'arsipkantahbanjar@gmail.com') ||
+          isAdmin()
+        );
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'nip', 'jabatan', 'unitKerja', 'email', 'phone', 'photoUrl',
+            'roleCode', 'isActive', 'lastLoginAt', 'updatedAt'
+          ])) ||
+          (isOwner(userId) &&
+            incoming().roleCode == existing().roleCode &&
+            incoming().isActive == existing().isActive &&
+            incoming().isDemo == existing().isDemo &&
+            incoming().nip == existing().nip &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'email', 'phone', 'photoUrl', 'lastLoginAt', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) &&
+        isAdmin() &&
+        userId != request.auth.uid &&
+        existing().email != 'arsipkantahbanjar@gmail.com';
+
+      match /notifications/{notificationId} {
+        allow get: if isValidId(userId) && isValidId(notificationId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isActiveUser() &&
+          isValidId(userId) &&
+          isValidId(notificationId) &&
+          isValidNotification(incoming(), userId) &&
+          incoming().createdAt == request.time;
+        allow update: if isActiveUser() &&
+          isValidId(userId) &&
+          isValidId(notificationId) &&
+          isOwner(userId) &&
+          isValidNotification(incoming(), userId) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+        allow delete: if isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    match /staff_invites/{inviteKey} {
+      allow get: if isValidId(inviteKey) && (
+        isAdmin() ||
+        (isVerifiedUser() && request.auth.token.email is string && inviteKey == safeEmailKey(request.auth.token.email))
+      );
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(inviteKey) &&
+        isValidStaffInvite(incoming()) &&
+        incoming().createdById == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(inviteKey) &&
+        isValidStaffInvite(incoming()) &&
+        incoming().createdById == existing().createdById &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(inviteKey) && isAdmin();
+    }
+
+    match /office_settings/{settingId} {
+      allow get: if isValidId(settingId) && (isActiveUser() || isBootstrappedAdmin());
+      allow list: if isActiveUser() || isBootstrappedAdmin();
+      allow create: if isAdmin() &&
+        isValidId(settingId) &&
+        isValidOfficeSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(settingId) &&
+        isValidOfficeSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /archive_categories/{categoryId} {
+      allow get: if isValidId(categoryId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isOfficer() &&
+        isValidId(categoryId) &&
+        isValidCategory(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOfficer() &&
+        isValidId(categoryId) &&
+        isValidCategory(incoming()) &&
+        incoming().code == existing().code &&
+        incoming().isSystem == existing().isSystem &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(categoryId) && isAdmin() && existing().isSystem == false;
+    }
+
+    match /archives/{archiveId} {
+      allow get: if isValidId(archiveId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isOfficer() &&
+        isValidId(archiveId) &&
+        isValidArchive(incoming()) &&
+        incoming().createdById == request.auth.uid &&
+        incoming().updatedById == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/archive_categories/$(incoming().categoryId));
+      allow update: if isOfficer() &&
+        isValidId(archiveId) &&
+        isValidArchive(incoming()) &&
+        incoming().createdById == existing().createdById &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedById == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(archiveId) && (
+        (isAdmin() && existing().isDemo == true) ||
+        (isOfficer() && existing().status != 'DIPINJAM' && existing().status != 'DIPESAN')
+      );
+    }
+
+    match /archive_relations/{relationId} {
+      allow get: if isValidId(relationId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isOfficer() &&
+        isValidId(relationId) &&
+        isValidArchiveRelation(incoming()) &&
+        incoming().createdById == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/archives/$(incoming().bukuTanahId)) &&
+        existsAfter(/databases/$(database)/documents/archives/$(incoming().suratUkurId));
+      allow update: if isOfficer() &&
+        isValidId(relationId) &&
+        isValidArchiveRelation(incoming()) &&
+        incoming().createdById == existing().createdById &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(relationId) && isOfficer();
+    }
+
+    match /document_sequences/{seqKey} {
+      allow get: if isValidId(seqKey) && isActiveUser();
+      allow list: if false;
+      allow create: if isActiveUser() &&
+        isValidId(seqKey) &&
+        isValidSequence(incoming()) &&
+        incoming().seqKey == seqKey &&
+        incoming().lastNumber == 1 &&
+        incoming().updatedAt == request.time;
+      allow update: if isActiveUser() &&
+        isValidId(seqKey) &&
+        isValidSequence(incoming()) &&
+        incoming().seqKey == existing().seqKey &&
+        incoming().lastNumber == existing().lastNumber + 1 &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /loan_requests/{loanId} {
+      allow get: if isValidId(loanId) && (
+        isOfficer() ||
+        (isActiveUser() && existing().borrowerId == request.auth.uid)
+      );
+      allow list: if isOfficer() ||
+        (isActiveUser() && resource.data.borrowerId == request.auth.uid);
+      allow create: if isActiveUser() &&
+        isValidId(loanId) &&
+        isValidLoanRequest(incoming()) &&
+        incoming().borrowerId == request.auth.uid &&
+        (incoming().status == 'DRAFT' || incoming().status == 'MENUNGGU_PERSETUJUAN') &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isActiveUser() &&
+        isValidId(loanId) &&
+        isValidLoanRequest(incoming()) &&
+        incoming().borrowerId == existing().borrowerId &&
+        incoming().requestNumber == existing().requestNumber &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (!(existing().status in ['SELESAI', 'DITOLAK', 'DIBATALKAN']) && (
+            (isOfficer() && (
+              (existing().status == 'MENUNGGU_PERSETUJUAN' && incoming().status == 'SIAP_DIAMBIL' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedById', 'approvedAt', 'updatedAt'])) ||
+              (existing().status == 'MENUNGGU_PERSETUJUAN' && incoming().status == 'DITOLAK' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rejectedById', 'rejectedAt', 'rejectionReason', 'updatedAt'])) ||
+              ((existing().status == 'SIAP_DIAMBIL' || existing().status == 'DISETUJUI') && incoming().status == 'SEDANG_DIPINJAM' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'handedOverById', 'handedOverAt', 'updatedAt'])) ||
+              ((existing().status == 'SEDANG_DIPINJAM' || existing().status == 'MENUNGGU_PENGEMBALIAN') &&
+                incoming().status in ['SEDANG_DIPINJAM', 'MENUNGGU_PENGEMBALIAN', 'SELESAI'] &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'completedAt', 'updatedAt']))
+            )) ||
+            (existing().borrowerId == request.auth.uid && (
+              (existing().status == 'DRAFT' && incoming().status in ['DRAFT', 'MENUNGGU_PERSETUJUAN', 'DIBATALKAN'] &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['purpose', 'plannedReturnDate', 'notes', 'status', 'requestDate', 'updatedAt'])) ||
+              ((existing().status == 'SEDANG_DIPINJAM' || existing().status == 'MENUNGGU_PENGEMBALIAN') &&
+                incoming().status == 'MENUNGGU_PENGEMBALIAN' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+            ))
+          ))
+        );
+      allow delete: if isValidId(loanId) && isAdmin();
+    }
+
+    match /loan_items/{itemId} {
+      allow get: if isValidId(itemId) && (
+        isOfficer() ||
+        (isActiveUser() && existing().borrowerId == request.auth.uid)
+      );
+      allow list: if isOfficer() ||
+        (isActiveUser() && resource.data.borrowerId == request.auth.uid);
+      allow create: if isActiveUser() &&
+        isValidId(itemId) &&
+        isValidLoanItem(incoming()) &&
+        incoming().borrowerId == request.auth.uid &&
+        incoming().itemStatus == 'DIMINTA' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/loan_requests/$(incoming().loanRequestId)) &&
+        exists(/databases/$(database)/documents/archives/$(incoming().archiveId));
+      allow update: if isActiveUser() &&
+        isValidId(itemId) &&
+        isValidLoanItem(incoming()) &&
+        incoming().loanRequestId == existing().loanRequestId &&
+        incoming().borrowerId == existing().borrowerId &&
+        incoming().archiveId == existing().archiveId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isOfficer() ||
+          (existing().borrowerId == request.auth.uid && (
+            (existing().itemStatus == 'DIPINJAM' &&
+              incoming().itemStatus == 'MENUNGGU_PENGEMBALIAN' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['itemStatus', 'updatedAt'])) ||
+            (existing().itemStatus == 'DIMINTA' &&
+              incoming().itemStatus == 'DIBATALKAN' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['itemStatus', 'updatedAt']))
+          ))
+        );
+      allow delete: if isValidId(itemId) && (
+        isAdmin() ||
+        (isActiveUser() && existing().borrowerId == request.auth.uid && existing().itemStatus == 'DIMINTA')
+      );
+    }
+
+    match /loan_transactions/{txId} {
+      allow get: if isValidId(txId) && (
+        isOfficer() ||
+        (isActiveUser() && existing().borrowerId == request.auth.uid)
+      );
+      allow list: if isOfficer() ||
+        (isActiveUser() && resource.data.borrowerId == request.auth.uid);
+      allow create: if isActiveUser() &&
+        isValidId(txId) &&
+        isValidLoanTransaction(incoming()) &&
+        incoming().actorId == request.auth.uid &&
+        (incoming().borrowerId == request.auth.uid || isOfficer()) &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/loan_requests/$(incoming().loanRequestId));
+      allow update: if false;
+      allow delete: if isValidId(txId) && isAdmin();
+    }
+
+    match /return_transactions/{retId} {
+      allow get: if isValidId(retId) && (
+        isOfficer() ||
+        (isActiveUser() && existing().borrowerId == request.auth.uid)
+      );
+      allow list: if isOfficer() ||
+        (isActiveUser() && resource.data.borrowerId == request.auth.uid);
+      allow create: if isActiveUser() &&
+        isValidId(retId) &&
+        isValidReturnTransaction(incoming()) &&
+        incoming().requestedById == request.auth.uid &&
+        (incoming().borrowerId == request.auth.uid || isOfficer()) &&
+        incoming().status == 'MENUNGGU_PEMERIKSAAN' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/loan_requests/$(incoming().loanRequestId));
+      allow update: if isOfficer() &&
+        isValidId(retId) &&
+        isValidReturnTransaction(incoming()) &&
+        existing().status != 'SELESAI' &&
+        incoming().returnNumber == existing().returnNumber &&
+        incoming().loanRequestId == existing().loanRequestId &&
+        incoming().borrowerId == existing().borrowerId &&
+        incoming().requestedById == existing().requestedById &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'receivedById', 'confirmedAt', 'notes', 'updatedAt']);
+      allow delete: if isValidId(retId) && isAdmin();
+    }
+
+    match /return_items/{retItemId} {
+      allow get: if isValidId(retItemId) && (
+        isOfficer() ||
+        (isActiveUser() && existing().borrowerId == request.auth.uid)
+      );
+      allow list: if isOfficer() ||
+        (isActiveUser() && resource.data.borrowerId == request.auth.uid);
+      allow create: if isActiveUser() &&
+        isValidId(retItemId) &&
+        isValidReturnItem(incoming()) &&
+        (incoming().borrowerId == request.auth.uid || isOfficer()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/return_transactions/$(incoming().returnTransactionId));
+      allow update: if isOfficer() &&
+        isValidId(retItemId) &&
+        isValidReturnItem(incoming()) &&
+        incoming().returnTransactionId == existing().returnTransactionId &&
+        incoming().loanItemId == existing().loanItemId &&
+        incoming().archiveId == existing().archiveId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(retItemId) && isAdmin();
+    }
+
+    match /loan_documents/{docId} {
+      allow get: if isValidId(docId) && (
+        isOfficer() ||
+        (isActiveUser() && existing().borrowerId == request.auth.uid)
+      );
+      allow list: if isOfficer() ||
+        (isActiveUser() && resource.data.borrowerId == request.auth.uid);
+      allow create: if isOfficer() &&
+        isValidId(docId) &&
+        isValidLoanDocument(incoming()) &&
+        incoming().issuedById == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/loan_requests/$(incoming().loanRequestId));
+      allow update: if isOfficer() &&
+        isValidId(docId) &&
+        isValidLoanDocument(incoming()) &&
+        incoming().loanRequestId == existing().loanRequestId &&
+        incoming().borrowerId == existing().borrowerId &&
+        incoming().documentNumber == existing().documentNumber &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isLatest', 'snapshotPayload', 'updatedAt']);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /document_verifications/{verificationToken} {
+      allow get: if isValidId(verificationToken);
+      allow list: if false;
+      allow create: if isOfficer() &&
+        isValidId(verificationToken) &&
+        isValidDocumentVerification(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if isOfficer() &&
+        isValidId(verificationToken) &&
+        isValidDocumentVerification(incoming()) &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(verificationToken) && isAdmin();
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isOfficer();
+      allow list: if isOfficer();
+      allow create: if (isActiveUser() || isBootstrappedAdmin()) &&
+        isValidId(logId) &&
+        isValidAuditLog(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}
